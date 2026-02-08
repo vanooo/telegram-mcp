@@ -16,7 +16,7 @@ from dotenv import load_dotenv
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 from pythonjsonlogger import jsonlogger
-from telethon import TelegramClient, functions, utils
+from telethon import TelegramClient, functions, utils, Button
 from telethon.sessions import StringSession
 from telethon.tl.types import (
     User,
@@ -403,16 +403,39 @@ async def get_messages(chat_id: Union[int, str], page: int = 1, page_size: int =
     annotations=ToolAnnotations(title="Send Message", openWorldHint=True, destructiveHint=True)
 )
 @validate_id("chat_id")
-async def send_message(chat_id: Union[int, str], message: str) -> str:
+async def send_message(
+    chat_id: Union[int, str],
+    message: str,
+    buttons: Optional[List[List[Dict[str, str]]]] = None,
+) -> str:
     """
     Send a message to a specific chat.
     Args:
         chat_id: The ID or username of the chat.
         message: The message content to send.
+        buttons: Optional inline keyboard. A list of rows, where each row is a list of button objects.
+                 Each button object should have: {"text": "Button Text", "callback_data": "data"} for callback buttons,
+                 or {"text": "Button Text", "url": "https://..."} for URL buttons.
+                 Example: [[{"text": "Yes", "callback_data": "yes"}, {"text": "No", "callback_data": "no"}]]
     """
     try:
         entity = await client.get_entity(chat_id)
-        await client.send_message(entity, message)
+
+        inline_buttons = None
+        if buttons:
+            inline_buttons = []
+            for row in buttons:
+                button_row = []
+                for btn in row:
+                    if "url" in btn:
+                        button_row.append(Button.url(btn["text"], btn["url"]))
+                    elif "callback_data" in btn:
+                        button_row.append(Button.inline(btn["text"], btn["callback_data"].encode()))
+                    else:
+                        button_row.append(Button.inline(btn["text"], btn.get("text", "").encode()))
+                inline_buttons.append(button_row)
+
+        await client.send_message(entity, message, buttons=inline_buttons)
         return "Message sent successfully."
     except Exception as e:
         return log_and_format_error("send_message", e, chat_id=chat_id)
