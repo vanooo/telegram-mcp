@@ -68,6 +68,7 @@ mcp = FastMCP("telegram")
 # Multi-account client registry
 clients = {}  # {"finbot": TelegramClient, "way4pay": TelegramClient, ...}
 default_account = None
+failed_accounts = {}  # {"bridge": "database is locked", ...}
 
 
 def load_accounts():
@@ -1612,9 +1613,12 @@ async def list_accounts() -> str:
     """List all configured Telegram accounts and which is the default."""
     lines = []
     for name in clients:
-        marker = " (default)" if name == default_account else ""
-        lines.append(f"- {name}{marker}")
-    return "Available accounts:\n" + "\n".join(lines)
+        default = ", default" if name == default_account else ""
+        lines.append(f"- {name} (connected{default})")
+    for name, reason in failed_accounts.items():
+        default = ", default" if name == default_account else ""
+        lines.append(f"- {name} (failed: {reason}{default})")
+    return "Accounts:\n" + "\n".join(lines)
 
 
 @bundle_tool(
@@ -4508,21 +4512,37 @@ async def reorder_folders(folder_ids: List[int],
 
 
 async def _main() -> None:
-    try:
-        load_accounts()
-        for name, c in clients.items():
+    load_accounts()
+    for name, c in list(clients.items()):
+        try:
             print(f"Starting Telegram client '{name}'...")
             await c.start()
-        print(f"All {len(clients)} clients started. Running MCP server...")
-        await mcp.run_stdio_async()
-    except Exception as e:
-        print(f"Error starting client: {e}", file=sys.stderr)
-        if isinstance(e, sqlite3.OperationalError) and "database is locked" in str(e):
-            print(
-                "Database lock detected. Please ensure no other instances are running.",
-                file=sys.stderr,
-            )
+        except Exception as e:
+            print(f"WARNING: Failed to start client '{name}': {e}", file=sys.stderr)
+            if isinstance(e, sqlite3.OperationalError) and "database is locked" in str(e):
+                print("  Database lock detected. Ensure no other instances are running.", file=sys.stderr)
+            failed_accounts[name] = str(e)
+            del clients[name]
+
+    if not clients:
+        print("ERROR: No clients started successfully. Exiting.", file=sys.stderr)
         sys.exit(1)
+
+    total = len(clients) + len(failed_accounts)
+    if failed_accounts:
+        print(f"Running with {len(clients)}/{total} accounts (failed: {', '.join(failed_accounts)})")
+    else:
+        print(f"All {len(clients)} clients started.")
+
+    print("Running MCP server...")
+    try:
+        await mcp.run_stdio_async()
+    finally:
+        for name, c in clients.items():
+            try:
+                await c.disconnect()
+            except Exception:
+                pass
 
 
 def main() -> None:

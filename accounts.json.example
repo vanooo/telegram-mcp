@@ -1,0 +1,9 @@
+{
+  "default": "my_account",
+  "accounts": {
+    "my_account": {
+      "session_string": "YOUR_SESSION_STRING_HERE",
+      "bot_token": "YOUR_BOT_TOKEN_HERE"
+    }
+  }
+}
