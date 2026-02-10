@@ -92,6 +92,10 @@ def get_client(account: str = None) -> TelegramClient:
 
 # Bundle-based tool filtering
 BUNDLES = {
+    "solbish": [
+        "send_message", "reply_to_message", "edit_message", "delete_message",
+        "send_file"
+    ],
     "messaging": [
         "send_message", "reply_to_message", "edit_message", "delete_message",
         "forward_message", "pin_message", "unpin_message", "mark_as_read",
@@ -159,7 +163,7 @@ BUNDLES = {
 }
 ALWAYS_ENABLED = ["get_me", "list_accounts"]
 
-_enabled_bundles = os.getenv("TELEGRAM_BUNDLES", "messaging,media,chat,buttons").split(",")
+_enabled_bundles = os.getenv("TELEGRAM_BUNDLES", "solbish,media").split(",")
 _enabled_tools = set(ALWAYS_ENABLED)
 for _b in _enabled_bundles:
     _enabled_tools.update(BUNDLES.get(_b.strip(), []))
